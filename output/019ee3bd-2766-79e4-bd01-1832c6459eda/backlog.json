@@ -1,0 +1,326 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "backlog",
+  "quotationId": "019ee3bd-2766-79e4-bd01-1832c6459eda",
+  "projectName": "ระบบคูปอง (Coupon System) — Multi-tenant SaaS",
+  "preparedBy": "อุมัร (Project Manager)",
+  "buildScope": "phase1",
+  "workspace": "",
+  "budgetGuard": { "manDayLow": 38, "manDayHigh": 62 },
+  "estTotal": { "manDayLow": 38, "manDayHigh": 62 },
+  "definitionOfDone": [
+    "ทุก query บังคับ tenant scoping (tenant_id) — ข้อมูลข้ามร้านไม่รั่ว + มีเทสต์ยืนยัน",
+    "Redemption idempotent + ใช้ signed token (กันปลอม QR / ใช้ซ้ำ)",
+    "Token ผูกเครื่อง (device-bound) เปลี่ยนเครื่องต้องสแกน/ผูกใหม่",
+    "ใช้ลื่นบนมือถือทั้งฝั่งร้านและลูกค้า (web responsive) · UI ภาษาไทย",
+    "เก็บข้อมูลลูกค้าเท่าที่จำเป็น (ชื่อ/เบอร์) + มี consent PDPA",
+    "ทุก story ผ่าน QA (acceptance criteria ครบ) ก่อนขึ้น passed"
+  ],
+  "sprints": [
+    {
+      "id": "S1",
+      "goal": "ลูปคูปองส่วนลดครบวง: เจ้าของร้านสร้างคูปอง → ลูกค้ารับผ่าน QR (device session) → พนักงานใช้คูปองหน้าร้านได้จริง กันใช้ซ้ำ",
+      "storyIds": ["S-M05-01", "S-M05-02", "S-M05-03", "S-M05-04", "S-M03-01", "S-M03-02", "S-M03-03", "S-M03-04", "S-M06-01", "S-M06-02"]
+    },
+    {
+      "id": "S2",
+      "goal": "ของรางวัล + คลังสต็อก: นิยามของรางวัล แลก ตัดสต็อก atomic และดูคงเหลือ",
+      "storyIds": ["S-M04-01", "S-M04-02", "S-M04-03"]
+    }
+  ],
+  "epics": [
+    {
+      "id": "E-M05",
+      "fromGroup": "B",
+      "fromModules": ["M-05"],
+      "title": "QR + Device Session + ทะเบียนลูกค้าเบื้องต้น",
+      "priority": "P0",
+      "stories": [
+        {
+          "id": "S-M05-01",
+          "fromModule": "M-05",
+          "fromUseCase": "รับคูปอง & กลับเข้าดูคูปองด้วยการสแกน QR ที่ร้าน",
+          "title": "ออก QR ที่ร้าน → device-bound session token",
+          "asA": "ลูกค้า / ผู้ถือคูปอง (หน้าร้าน)",
+          "iWant": "สแกน QR ที่ร้านแล้วได้ session ผูกกับเครื่องของฉัน (ไม่ต้อง login)",
+          "soThat": "ฉันเข้าดู/ใช้คูปองของร้านนั้นได้จากเครื่องตัวเอง",
+          "acceptanceCriteria": [
+            "Given ลูกค้าสแกน QR ของร้าน A, When ระบบออก token, Then token เป็น device-bound เก็บใน localStorage/PWA และผูกกับ tenant ของร้าน A เท่านั้น",
+            "Given token ของร้าน A, When ลูกค้าลองเข้าข้อมูลร้าน B, Then ระบบปฏิเสธ (tenant scoping)"
+          ],
+          "dependsOn": [],
+          "nfApplies": ["Multi-tenant isolation", "Device-bound token", "EMVCo/QR ถูกต้อง", "มือถือลื่น"],
+          "techNotes": "row-level multi-tenant (tenant_id) ตาม assumption ของใบเสนอ · session = device token ไม่ใช่ account login",
+          "priority": "P0",
+          "estMdLow": 4, "estMdHigh": 6,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        },
+        {
+          "id": "S-M05-02",
+          "fromModule": "M-05",
+          "fromUseCase": "รับคูปอง & กลับเข้าดูคูปองด้วยการสแกน QR ที่ร้าน",
+          "title": "ทะเบียนลูกค้าเบื้องต้น (ชื่อ/เบอร์) + consent PDPA",
+          "asA": "ลูกค้า / ผู้ถือคูปอง (หน้าร้าน)",
+          "iWant": "ลงชื่อ/เบอร์ครั้งแรกตอนสแกน พร้อมยินยอม PDPA",
+          "soThat": "พนักงานค้นหาฉันได้ภายหลัง และคูปองผูกกับตัวฉัน",
+          "acceptanceCriteria": [
+            "Given ลูกค้าสแกนครั้งแรก, When กรอกชื่อ+เบอร์และกดยินยอม PDPA, Then ระบบสร้างทะเบียนลูกค้าใต้ tenant ของร้านนั้น เก็บเฉพาะชื่อ/เบอร์",
+            "Given ยังไม่กดยินยอม PDPA, When พยายามดำเนินต่อ, Then ระบบไม่บันทึกข้อมูลและแจ้งเตือน"
+          ],
+          "dependsOn": ["S-M05-01"],
+          "nfApplies": ["PDPA / เก็บข้อมูลขั้นต่ำ", "Multi-tenant isolation"],
+          "techNotes": "เก็บข้อมูลลูกค้าขั้นต่ำตาม assumption + risk PDPA",
+          "priority": "P0",
+          "estMdLow": 3, "estMdHigh": 4,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        },
+        {
+          "id": "S-M05-03",
+          "fromModule": "M-05",
+          "fromUseCase": "รับคูปอง & กลับเข้าดูคูปองด้วยการสแกน QR ที่ร้าน",
+          "title": "ลูกค้าดูคูปองของตัวเองในร้าน (session-bound)",
+          "asA": "ลูกค้า / ผู้ถือคูปอง (หน้าร้าน)",
+          "iWant": "เปิดดูคูปองของฉันในร้านนั้นได้ทุกครั้งที่กลับมา",
+          "soThat": "ฉันรู้ว่ามีคูปองอะไรใช้ได้บ้าง",
+          "acceptanceCriteria": [
+            "Given ลูกค้ามี session ร้าน A, When เปิดหน้าคูปอง, Then เห็นเฉพาะคูปองของตัวเองในร้าน A ที่ยัง valid",
+            "Given คูปองหมดอายุ/ถูกใช้แล้ว, When ดูรายการ, Then แสดงสถานะชัด (ใช้ไม่ได้)"
+          ],
+          "dependsOn": ["S-M05-02", "S-M03-01"],
+          "nfApplies": ["Multi-tenant isolation", "มือถือลื่น", "UI ภาษาไทย"],
+          "techNotes": "",
+          "priority": "P0",
+          "estMdLow": 2, "estMdHigh": 3,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        },
+        {
+          "id": "S-M05-04",
+          "fromModule": "M-05",
+          "fromUseCase": "รับคูปอง & กลับเข้าดูคูปองด้วยการสแกน QR ที่ร้าน",
+          "title": "เปลี่ยนเครื่อง: พนักงานค้นหาลูกค้า + ผูกเครื่องใหม่ + log",
+          "asA": "พนักงานร้าน (Staff)",
+          "iWant": "ค้นหาลูกค้าเดิมด้วยเบอร์/ชื่อ แล้วผูกกับเครื่องใหม่ให้",
+          "soThat": "ลูกค้าเปลี่ยนเครื่องแล้วคูปองเดิมไม่หาย",
+          "acceptanceCriteria": [
+            "Given ลูกค้าเปลี่ยนเครื่อง, When พนักงานค้นด้วยเบอร์+ชื่อและยืนยันตัวตน, Then ระบบผูก session ใหม่กับลูกค้าเดิม คูปองอยู่ครบ",
+            "Given การผูกเครื่องใหม่ทุกครั้ง, When ทำสำเร็จ, Then บันทึก log (ใคร/เมื่อไร/ลูกค้าใด) เพื่อตรวจสอบย้อนหลัง"
+          ],
+          "dependsOn": ["S-M05-02"],
+          "nfApplies": ["Multi-tenant isolation", "Audit log"],
+          "techNotes": "ตอบ risk 'ผูกผิดคน' → ยืนยันตัวตนก่อนผูก + log ทุกครั้ง",
+          "priority": "P0",
+          "estMdLow": 2, "estMdHigh": 4,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        }
+      ]
+    },
+    {
+      "id": "E-M03",
+      "fromGroup": "B",
+      "fromModules": ["M-03"],
+      "title": "จัดการคูปองส่วนลด / โปรโมชัน",
+      "priority": "P0",
+      "stories": [
+        {
+          "id": "S-M03-01",
+          "fromModule": "M-03",
+          "fromUseCase": "สร้างคูปองส่วนลด/โปรโมชัน",
+          "title": "เจ้าของร้านสร้างคูปองส่วนลด (%, จำนวนเงิน, ซื้อ 1 แถม 1)",
+          "asA": "เจ้าของร้าน (Merchant)",
+          "iWant": "สร้างคูปองโดยเลือกประเภทส่วนลดได้หลายแบบ",
+          "soThat": "ทำแคมเปญส่วนลดของร้านได้เอง",
+          "acceptanceCriteria": [
+            "Given merchant ของร้าน A, When สร้างคูปองแบบ %/จำนวนเงิน/ซื้อ1แถม1, Then คูปองถูกบันทึกใต้ tenant ร้าน A",
+            "Given กรอกค่าส่วนลดไม่ถูกต้อง (เช่น % > 100), When กดบันทึก, Then ระบบ validate และปฏิเสธพร้อมข้อความ"
+          ],
+          "dependsOn": [],
+          "nfApplies": ["Multi-tenant isolation", "UI ภาษาไทย"],
+          "techNotes": "สมมติมี merchant auth + tenant context ขั้นต่ำอยู่แล้ว (ดู openQuestionsBlocking)",
+          "priority": "P0",
+          "estMdLow": 4, "estMdHigh": 6,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        },
+        {
+          "id": "S-M03-02",
+          "fromModule": "M-03",
+          "fromUseCase": "สร้างคูปองส่วนลด/โปรโมชัน",
+          "title": "ตั้งเงื่อนไข / วันเริ่ม-หมดอายุ / จำนวนจำกัด-ต่อคน",
+          "asA": "เจ้าของร้าน (Merchant)",
+          "iWant": "กำหนดเงื่อนไขและลิมิตของคูปอง",
+          "soThat": "คุมงบโปรโมชันและกันใช้เกิน",
+          "acceptanceCriteria": [
+            "Given สร้าง/แก้คูปอง, When ตั้งวันเริ่ม-หมดอายุ + จำนวนจำกัดรวม + จำกัดต่อคน, Then ระบบบันทึกและบังคับใช้ตอน redeem",
+            "Given คูปองเกินลิมิต/หมดอายุ, When ลูกค้าพยายามใช้, Then ระบบปฏิเสธ"
+          ],
+          "dependsOn": ["S-M03-01"],
+          "nfApplies": ["Multi-tenant isolation"],
+          "techNotes": "",
+          "priority": "P0",
+          "estMdLow": 3, "estMdHigh": 5,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        },
+        {
+          "id": "S-M03-03",
+          "fromModule": "M-03",
+          "fromUseCase": "สร้างคูปองส่วนลด/โปรโมชัน",
+          "title": "ดู/แก้/ปิดรายการคูปองของร้าน",
+          "asA": "เจ้าของร้าน (Merchant)",
+          "iWant": "จัดการคูปองที่มีอยู่ (list/edit/disable)",
+          "soThat": "ปรับแคมเปญได้ตลอด",
+          "acceptanceCriteria": [
+            "Given merchant ร้าน A, When เปิดรายการคูปอง, Then เห็นเฉพาะคูปองของร้าน A พร้อมสถานะ (active/หมดอายุ/ปิด)",
+            "Given คูปองถูกใช้ไปบางส่วนแล้ว, When merchant ปิดคูปอง, Then คูปองใช้ต่อไม่ได้แต่ประวัติเดิมคงอยู่"
+          ],
+          "dependsOn": ["S-M03-01"],
+          "nfApplies": ["Multi-tenant isolation", "UI ภาษาไทย"],
+          "techNotes": "",
+          "priority": "P1",
+          "estMdLow": 3, "estMdHigh": 5,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        },
+        {
+          "id": "S-M03-04",
+          "fromModule": "M-03",
+          "fromUseCase": "สร้างคูปองส่วนลด/โปรโมชัน",
+          "title": "บังคับ tenant isolation + validation กลางของโมดูลคูปอง",
+          "asA": "ผู้ดูแลแพลตฟอร์ม (Platform Admin)",
+          "iWant": "ให้ทุก operation ของคูปองถูก scope ด้วย tenant และผ่าน validation",
+          "soThat": "ข้อมูลข้ามร้านไม่รั่วและข้อมูลคูปองถูกต้อง",
+          "acceptanceCriteria": [
+            "Given request ใด ๆ ต่อคูปอง, When ไม่มี/ผิด tenant context, Then ระบบปฏิเสธ (default-deny)",
+            "Given เทสต์ cross-tenant, When รันชุดทดสอบ, Then ไม่มี path ใดเข้าถึงคูปองข้ามร้านได้"
+          ],
+          "dependsOn": ["S-M03-01"],
+          "nfApplies": ["Multi-tenant isolation"],
+          "techNotes": "ตอบ risk 'ข้อมูลข้ามร้านรั่ว' (impact สูง) → tenant scoping ทุก query + เทสต์เฉพาะ",
+          "priority": "P0",
+          "estMdLow": 2, "estMdHigh": 4,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        }
+      ]
+    },
+    {
+      "id": "E-M06",
+      "fromGroup": "B",
+      "fromModules": ["M-06"],
+      "title": "Redemption หน้าร้าน",
+      "priority": "P0",
+      "stories": [
+        {
+          "id": "S-M06-01",
+          "fromModule": "M-06",
+          "fromUseCase": "ใช้คูปอง (redeem) หน้าร้าน",
+          "title": "พนักงานสแกน/ยืนยันใช้คูปอง + ตรวจสิทธิ์ server-side",
+          "asA": "พนักงานร้าน (Staff)",
+          "iWant": "สแกน QR คูปองของลูกค้าแล้วยืนยันการใช้",
+          "soThat": "ลูกค้าได้ส่วนลดและสิทธิ์ถูกตัดถูกต้อง",
+          "acceptanceCriteria": [
+            "Given คูปอง valid ของร้าน A, When พนักงานสแกนและกดยืนยัน, Then ระบบตรวจสิทธิ์ฝั่ง server แล้วบันทึกการใช้ + ตัดสิทธิ์",
+            "Given คูปองของร้านอื่น/หมดอายุ/เกินลิมิต, When สแกน, Then ระบบปฏิเสธพร้อมเหตุผล"
+          ],
+          "dependsOn": ["S-M03-02", "S-M05-01"],
+          "nfApplies": ["Multi-tenant isolation", "Server-side authorization"],
+          "techNotes": "ตรวจสิทธิ์ที่ server เท่านั้น ห้ามเชื่อ client",
+          "priority": "P0",
+          "estMdLow": 3, "estMdHigh": 5,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        },
+        {
+          "id": "S-M06-02",
+          "fromModule": "M-06",
+          "fromUseCase": "ใช้คูปอง (redeem) หน้าร้าน",
+          "title": "กันใช้ซ้ำ (idempotent) + signed token + log การใช้",
+          "asA": "พนักงานร้าน (Staff)",
+          "iWant": "ระบบกันคูปองถูกใช้ซ้ำหรือ QR ปลอม",
+          "soThat": "ร้านไม่เสียส่วนลดเกินจริง",
+          "acceptanceCriteria": [
+            "Given คูปองถูก redeem สำเร็จแล้ว, When สแกนซ้ำ (รวมกดรัว ๆ/ส่งซ้ำ), Then ระบบนับเป็นครั้งเดียว (idempotent) และปฏิเสธครั้งซ้ำ",
+            "Given QR ที่ถูกแก้/ปลอม, When สแกน, Then signed token ไม่ผ่านการตรวจ → ปฏิเสธ",
+            "Given การ redeem ทุกครั้ง, When สำเร็จหรือปฏิเสธ, Then บันทึก log (คูปอง/พนักงาน/เวลา/ผล)"
+          ],
+          "dependsOn": ["S-M06-01"],
+          "nfApplies": ["Redemption idempotent", "Signed token กันปลอม QR", "Audit log"],
+          "techNotes": "ตอบ risk 'ปลอม QR / ใช้คูปองซ้ำ' (impact สูง) → signed token + idempotency key",
+          "priority": "P0",
+          "estMdLow": 4, "estMdHigh": 7,
+          "sprint": "S1", "status": "todo", "reworkCount": 0, "qaFindings": []
+        }
+      ]
+    },
+    {
+      "id": "E-M04",
+      "fromGroup": "B",
+      "fromModules": ["M-04"],
+      "title": "คูปองแลกของรางวัล + คลังสต็อก",
+      "priority": "P1",
+      "stories": [
+        {
+          "id": "S-M04-01",
+          "fromModule": "M-04",
+          "fromUseCase": "แลกของรางวัล",
+          "title": "นิยามของรางวัล + จำนวนสต็อก (CRUD)",
+          "asA": "เจ้าของร้าน (Merchant)",
+          "iWant": "สร้างของรางวัลพร้อมกำหนดสต็อกและเงื่อนไขแลก",
+          "soThat": "ตั้งโปรแกรมของรางวัลของร้านได้",
+          "acceptanceCriteria": [
+            "Given merchant ร้าน A, When สร้างของรางวัลพร้อมจำนวนสต็อก+เงื่อนไขแลก, Then บันทึกใต้ tenant ร้าน A",
+            "Given แก้จำนวนสต็อก, When บันทึก, Then ค่าคงเหลือปรับตามและกันค่าติดลบ"
+          ],
+          "dependsOn": [],
+          "nfApplies": ["Multi-tenant isolation", "UI ภาษาไทย"],
+          "techNotes": "",
+          "priority": "P1",
+          "estMdLow": 3, "estMdHigh": 4,
+          "sprint": "S2", "status": "todo", "reworkCount": 0, "qaFindings": []
+        },
+        {
+          "id": "S-M04-02",
+          "fromModule": "M-04",
+          "fromUseCase": "แลกของรางวัล",
+          "title": "แลกของรางวัล + ตัดสต็อก atomic + ประวัติการแลก",
+          "asA": "ลูกค้า / ผู้ถือคูปอง (หน้าร้าน)",
+          "iWant": "แลกของรางวัลจากสิทธิ์ที่มี",
+          "soThat": "ได้ของรางวัลและระบบตัดสต็อกถูกต้อง",
+          "acceptanceCriteria": [
+            "Given ของรางวัลมีสต็อกเหลือ, When ลูกค้าแลก, Then ตัดสต็อกแบบ atomic (กัน oversell ตอนแลกพร้อมกัน) และบันทึกประวัติการแลก",
+            "Given สต็อกหมด, When ลูกค้าแลก, Then ระบบปฏิเสธพร้อมแจ้งหมด"
+          ],
+          "dependsOn": ["S-M04-01", "S-M05-02"],
+          "nfApplies": ["Multi-tenant isolation", "Concurrency-safe (atomic)"],
+          "techNotes": "ตัดสต็อกด้วย transaction/row lock กัน race",
+          "priority": "P1",
+          "estMdLow": 4, "estMdHigh": 6,
+          "sprint": "S2", "status": "todo", "reworkCount": 0, "qaFindings": []
+        },
+        {
+          "id": "S-M04-03",
+          "fromModule": "M-04",
+          "fromUseCase": "แลกของรางวัล",
+          "title": "พนักงานตรวจของรางวัลคงเหลือ",
+          "asA": "พนักงานร้าน (Staff)",
+          "iWant": "ดูจำนวนของรางวัลคงเหลือ",
+          "soThat": "บอกลูกค้าและเติมสต็อกได้ทัน",
+          "acceptanceCriteria": [
+            "Given staff ร้าน A, When เปิดหน้าของรางวัล, Then เห็นคงเหลือ realtime เฉพาะร้าน A"
+          ],
+          "dependsOn": ["S-M04-01"],
+          "nfApplies": ["Multi-tenant isolation", "มือถือลื่น"],
+          "techNotes": "",
+          "priority": "P2",
+          "estMdLow": 1, "estMdHigh": 3,
+          "sprint": "S2", "status": "todo", "reworkCount": 0, "qaFindings": []
+        }
+      ]
+    }
+  ],
+  "carriedRisks": [
+    "ข้อมูลข้ามร้านรั่ว (tenant isolation) [impact สูง] → คุมด้วย S-M03-04 + DoD tenant scoping ทุก query + เทสต์ cross-tenant",
+    "ปลอม QR / ใช้คูปองซ้ำ [impact สูง] → คุมด้วย S-M06-02 (signed token + idempotent)",
+    "พนักงานผูกลูกค้าผิดคนตอนเปลี่ยนเครื่อง [impact กลาง] → คุมด้วย S-M05-04 (ยืนยันตัวตน + log)"
+  ],
+  "openQuestionsBlocking": [
+    "เฟส 1 (group B) สมมติว่ามี merchant auth + tenant context ขั้นต่ำจาก group A อยู่แล้ว แต่ group A (Platform & Tenant) ยังไม่อยู่ใน scope เฟส 1 — ต้องเคลียร์ก่อนเริ่ม S-M03-01: ทำ tenant/merchant-auth ขั้นต่ำในเฟส 1 หรือดึง group A บางส่วนเข้ามาก่อน?",
+    "ระดับ scale ('กลาง') ยังไม่นิยามตัวเลข — กระทบการออกแบบ concurrency ของ S-M04-02 / S-M06-02 (จำนวน redeem ต่อวัน)",
+    "consent PDPA หน้าร้านวางอย่างไร (ข้อความ/จุดเก็บ) — กระทบ S-M05-02"
+  ]
+}
