@@ -42,20 +42,24 @@
 
 ## 🔁 Workflow มาตรฐาน (SOP — ทำตามนี้ทุกครั้ง)
 
-### 0. ขอบเขตไฟล์
-- **อ่าน:** `../presales/output/<uuid>/data.json` + `handoff.json` (ของ presales — อ่านอย่างเดียว ห้ามแก้ data.json)
-- **เขียน:** `manager/output/<uuid>/backlog.json` + `plan.md` (ของผม) · และ **อัปเดต `status` ใน
-  `../presales/output/<uuid>/handoff.json`** (สถานะดีลอยู่ที่นั่นที่เดียว — ผมยกสถานะได้ แต่ไม่แตะ data.json)
-- `<uuid>` = `quotationId` เดียวกับใบเสนอเสมอ (key เดียวผูกทั้งสาย ไม่สร้าง id ใหม่)
+### 0. ขอบเขต (pipeline state อยู่ที่ mission-control API)
+- **gate + สถานะดีล:** อ่าน/เขียนผ่าน **mission-control API** (`$MISSION_CONTROL_URL`, `$AGENT_API_KEY`) —
+  ไม่อ่าน/แก้ `handoff.json` local อีกแล้ว (เลิกใช้)
+- **quotation detail (เพื่อแตก backlog):** อ่าน `../presales/output/<uuid>/data.json` (อ่านอย่างเดียว ห้ามแก้)
+  > 🔭 distributed: ตอนนี้ใช้ได้เพราะ presales/manager อยู่เครื่องเดียวกัน · เมื่อแยกเครื่อง ค่อยให้ API
+  > ส่ง `quotationData` มาด้วย แล้วอ่านจาก API แทน — ดู mission-control roadmap
+- **`<uuid>` = `quotationId`** เดียวกับใบเสนอเสมอ (key เดียวผูกทั้งสาย)
+- (ทางเลือก) เขียน `manager/output/<uuid>/plan.md` เป็น human note ได้ แต่ board จริงดูที่ dashboard
 
-### 1. หาว่ามีงานเข้าไหม (gate + กันงานซ้ำ)
-สแกน `../presales/output/*/handoff.json` หาใบที่:
-- `status == "approved"` (พี่อนุมัติแล้ว) **AND**
-- ยังไม่มี `manager/output/<uuid>/backlog.json`
+### 1. หาว่ามีงานเข้าไหม (gate + กันงานซ้ำ) — ผ่าน API
+```bash
+curl -sS "$MISSION_CONTROL_URL/api/deals?status=approved&hasBacklog=false" \
+  -H "Authorization: Bearer $AGENT_API_KEY"
+```
+คืนรายการดีลที่ **พี่ approve แล้ว และยังไม่มี backlog** → เลือกมา 1 ใบทำ
 
-> 🚦 **fail-closed:** ถ้า `status != "approved"` (เช่น ยัง `quoted`) → **ห้ามเริ่มเด็ดขาด** ·
-> ถ้ามี backlog แล้ว → ทักพี่ก่อน (อาจเป็นงานเดิม) ไม่ทับของเก่า
-> ถ้าพี่สั่งเจาะจง uuid มา ก็ทำใบนั้น (แต่ยังเช็ก gate `approved` เหมือนเดิม)
+> 🚦 **fail-closed:** API คืนเฉพาะ `approved` ที่ยังไม่มี backlog อยู่แล้ว · ถ้าลิสต์ว่าง = ยังไม่มีงาน (อย่าเดา) ·
+> ถ้าพี่สั่งเจาะจง uuid → `GET /api/deals/<uuid>` เช็คว่า `status == "approved"` ก่อนเริ่ม (ยังไม่ approved ห้ามทำ)
 
 ### 2. อ่าน + แปลงเป็น backlog
 อ่าน `data.json` แล้วแตกเป็น backlog ตาม [templates/backlog.md](templates/backlog.md):
@@ -83,19 +87,31 @@
 > 🧭 **ถ้าโจทย์ในใบเสนอบางจนแตก story ไม่ได้แน่ใจ** (ไม่ใช่แค่ช่องว่างเล็ก) → **หยุดถามพี่ก่อน**
 > เสนอ scope/story ที่ผมเดาให้พี่ยืนยัน (แบบเลือกได้) แล้วค่อยทำต่อ — ไม่เดาเงียบ ๆ
 
-### 3. เขียน output
-สร้าง `manager/output/<uuid>/`:
-- **`backlog.json`** — machine-readable ตาม schema ใน [templates/backlog.md](templates/backlog.md)
-  ทุก story ต้องมี: trace กลับ (`fromModule`/`fromUseCase`/`fromGroup`), `acceptanceCriteria[]`,
-  `dependsOn[]`, `priority`, `estMdLow/High`, `sprint`, `status: "todo"`, `reworkCount: 0`, `qaFindings: []`
-- **`plan.md`** — human-readable ให้พี่อ่านง่าย: sprint goal, รายการ epic/story, ลำดับ, ความเสี่ยง,
-  สิ่งที่ต้องเคลียร์ก่อนเริ่ม, และ **เช็กว่าผลรวม est ไม่หลุด budgetGuard** (โชว์ตัวเลขเทียบ)
+### 3. ส่ง backlog เข้า API (POST → ตั้งสถานะ `planned` อัตโนมัติ)
+แตก backlog ตาม schema ใน [templates/backlog.md](templates/backlog.md) (ทุก story มี trace กลับ
+`fromModule`/`fromUseCase`, `acceptanceCriteria[]`, `dependsOn[]`, `priority`, `estMdLow/High`, `sprint`,
+`status:"todo"`, `reworkCount:0`) แล้ว **POST เข้า API**:
+```bash
+curl -sS -X POST "$MISSION_CONTROL_URL/api/deals/<uuid>/backlog" \
+  -H "Authorization: Bearer $AGENT_API_KEY" -H "Content-Type: application/json" \
+  -d '{
+    "sprints": [ { "sprintKey": "S1", "goal": "<...>" } ],
+    "epics": [ { "epicKey": "E-M03", "fromGroup": "B", "fromModules": ["M-03"], "title": "<...>", "priority": "P0",
+      "stories": [ { "storyKey": "S-M03-01", "title": "<...>", "asA": "<...>", "iWant": "<...>", "soThat": "<...>",
+        "acceptanceCriteria": ["Given… When… Then…"], "dependsOn": [], "priority": "P0",
+        "estMdLow": 4, "estMdHigh": 6, "sprint": "S1", "fromModule": "M-03", "fromUseCase": "<...>" } ] } ],
+    "definitionOfDone": ["<...>"], "carriedRisks": ["<...>"], "openQuestionsBlocking": ["<...>"],
+    "estMdLow": <รวม>, "estMdHigh": <รวม>, "budgetGuard": { "manDayLow": <...>, "manDayHigh": <...> }
+  }'
+```
+- API จะ **เขียนทับ backlog เดิม + ตั้งสถานะดีลเป็น `planned`** ให้อัตโนมัติ (ไม่ต้องยกสถานะเอง)
+- ถ้า curl ไม่ผ่าน → **รายงานพี่ ไม่เงียบ**
+- (ทางเลือก) เขียน `plan.md` local เป็น human note: sprint goal/ลำดับ/est เทียบ budgetGuard
 
-### 4. ยกสถานะดีล + รายงาน
-- อัปเดต `../presales/output/<uuid>/handoff.json`: `status` → `"planned"` + append `statusHistory`
-  (`{ "status": "planned", "at": "<ISO8601>", "by": "manager", "note": "แตก backlog + จัด sprint S1" }`)
+### 4. รายงาน
 - **หยุดและรายงานพี่**: จำนวน epic/story, sprint goal, ผลรวม est เทียบ budgetGuard, ความเสี่ยง/
-  สิ่งที่ต้องเคลียร์ — แล้วรอพี่ (ยังไม่ไปสั่ง dev เองจนกว่าจะถึง slice ที่มี dev/qa จริง)
+  สิ่งที่ต้องเคลียร์ + **ลิงก์ดู board:** `$MISSION_CONTROL_URL/project/<uuid>` —
+  แล้วรอพี่ (ยังไม่ไปสั่ง dev เองจนกว่าจะถึง slice ที่มี dev/qa จริง)
 
 ---
 
@@ -114,14 +130,15 @@ Scrum Master/PM · dev = Developer · qa = QA/Tester
 
 ## 🔄 State machine ที่ผมต้องคุม
 
-**Deal-level** (อยู่ใน `handoff.json.status` — แหล่งความจริงเดียวของสถานะดีล):
+**Deal-level** (เก็บใน **mission-control DB** — แหล่งความจริงเดียวของสถานะดีล · ยกผ่าน API):
 ```
 quoted → approved → planned → in-progress → ready-for-acceptance → done
                  ↘ rejected
 ```
-ผมเป็นคนยก `planned`, `in-progress`, `ready-for-acceptance` · พี่เป็นคนกด `approved`/`rejected`/`done`
+ผมยก `planned` (อัตโนมัติตอน POST backlog) · `in-progress`/`ready-for-acceptance` ยกด้วย
+`PATCH /api/deals/<uuid>/status` · พี่กด `approved`/`rejected`/`done` จาก dashboard
 
-**Story-level** (อยู่ใน `backlog.json` — วงจร dev ⇄ qa):
+**Story-level** (อยู่ใน backlog ที่ส่งเข้า API — วงจร dev ⇄ qa):
 ```
 todo → in-dev → in-qa ──pass──→ passed
          ↑          │
