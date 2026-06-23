@@ -45,9 +45,10 @@
 ### 0. ขอบเขต (pipeline state อยู่ที่ mission-control API)
 - **gate + สถานะดีล:** อ่าน/เขียนผ่าน **mission-control API** (`$MISSION_CONTROL_URL`, `$AGENT_API_KEY`) —
   ไม่อ่าน/แก้ `handoff.json` local อีกแล้ว (เลิกใช้)
-- **quotation detail (เพื่อแตก backlog):** อ่าน `../presales/output/<uuid>/data.json` (อ่านอย่างเดียว ห้ามแก้)
-  > 🔭 distributed: ตอนนี้ใช้ได้เพราะ presales/manager อยู่เครื่องเดียวกัน · เมื่อแยกเครื่อง ค่อยให้ API
-  > ส่ง `quotationData` มาด้วย แล้วอ่านจาก API แทน — ดู mission-control roadmap
+- **quotation detail (เพื่อแตก backlog):** ดึงจาก **`GET /api/deals/<uuid>/quotation`** (อ่านอย่างเดียว ห้ามแก้) —
+  response = `{ quotationId, data, ... }` โดย **`data` = ก้อน data.json เต็มของ presales** (presales PUT เข้า MC แล้ว)
+  > ✅ distributed-ready: ไม่อ่านไฟล์ presales local อีกแล้ว — manager อยู่คนละเครื่องกับ presales ได้ · input ผ่าน MC ล้วน
+  > (ถ้า GET คืน 404 = presales ยังไม่ PUT ใบเสนอ → รายงานพี่ ไม่เดา)
 - **`<uuid>` = `quotationId`** เดียวกับใบเสนอเสมอ (key เดียวผูกทั้งสาย)
 - (ทางเลือก) เขียน `manager/output/<uuid>/plan.md` เป็น human note ได้ แต่ board จริงดูที่ dashboard
 
@@ -62,10 +63,15 @@ curl -sS "$MISSION_CONTROL_URL/api/deals?status=approved&hasBacklog=false" \
 > ถ้าพี่สั่งเจาะจง uuid → `GET /api/deals/<uuid>` เช็คว่า `status == "approved"` ก่อนเริ่ม (ยังไม่ approved ห้ามทำ)
 
 ### 2. อ่าน + แปลงเป็น backlog
-อ่าน `data.json` แล้วแตกเป็น backlog ตาม [templates/backlog.md](templates/backlog.md):
+ดึงใบเสนอจาก **`GET /api/deals/<uuid>/quotation`** → อ่าน field จาก `response.data` (= data.json เต็ม) แล้วแตกเป็น
+backlog ตาม [templates/backlog.md](templates/backlog.md):
+```bash
+curl -sS "$MISSION_CONTROL_URL/api/deals/<uuid>/quotation" -H "Authorization: Bearer $AGENT_API_KEY"
+# → { "data": { modules:[...], useCases:[...], actors:[...], scope:{...}, ... } }
+```
 
-**reuse จาก data.json (ไม่คิดใหม่):**
-| อ่านจาก data.json | เอาไปทำ |
+**reuse จาก `data` (ไม่คิดใหม่):**
+| อ่านจาก `response.data` | เอาไปทำ |
 |---|---|
 | `modules[]` (code, group, name, desc, complexity, mdLow/High) | **1 module → 1 epic** (epic key = module code เช่น M-03) |
 | `useCases[]` | วัตถุดิบหลักของ **story** |
